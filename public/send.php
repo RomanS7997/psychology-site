@@ -109,6 +109,34 @@ function mime_header($s)
     return '=?UTF-8?B?' . base64_encode($s) . '?=';
 }
 
+// Строка из одних латинских букв без пробелов, где заглавные стоят вразнобой:
+// «oAQCnrUeZKAJjnWkINzREr». Так бот заполняет поля, когда не понимает, что в
+// них писать. Имена вроде «AnnaIvanova» или «IVANOVA» сюда не попадают.
+function is_gibberish($s)
+{
+    if (!preg_match('/^[A-Za-z]{10,}$/', $s)) {
+        return false;
+    }
+    return preg_match_all('/[A-Z]/', substr($s, 1)) >= 3 && preg_match_all('/[a-z]/', $s) >= 3;
+}
+
+// Заявка бота: отвечаем «принято», чтобы бот не начал подбирать обход, но
+// письмо не шлём. Поле q просит форму не засчитывать цель в Метрике и GA4.
+// В журнал пишем только время и причину — заявки на сервере не храним.
+function drop_spam($reason)
+{
+    $dir = sys_get_temp_dir() . '/julialyapina_forms';
+    if (!is_dir($dir)) {
+        @mkdir($dir, 0700, true);
+    }
+    $log = $dir . '/spam.log';
+    if (@filesize($log) > 262144) {
+        @unlink($log);
+    }
+    @file_put_contents($log, date('c') . ' ' . $reason . "\n", FILE_APPEND | LOCK_EX);
+    reply(true, 200, array('q' => 1));
+}
+
 // Убирает управляющие символы. null — если в строке битая кодировка UTF-8.
 function clean($s, $keepNewlines)
 {
@@ -148,10 +176,17 @@ if (!is_array($data)) {
     reply(false, 400);
 }
 
-// Скрытое поле-ловушка: человек его не видит и не заполняет, бот заполняет.
-// Боту отвечаем «принято», чтобы он не начал подбирать обход.
+// Защита от ботов (с 02.12.2026: бот заполнил форму «Контакты» случайными
+// буквами, и письмо дошло до психолога).
+// 1. Скрытое поле-ловушка: человек его не видит и не заполняет, бот заполняет.
 if (!empty($data['_honey'])) {
-    reply(true, 200);
+    drop_spam('honey');
+}
+// 2. Форма отправлена быстрее чем за 3 секунды после открытия страницы:
+// человек за это время не успеет даже набрать имя. _t — миллисекунды
+// с открытия страницы; у страниц, открытых до выкладки, его нет.
+if (isset($data['_t']) && is_numeric($data['_t']) && (float) $data['_t'] < 3000) {
+    drop_spam('fast');
 }
 
 $subject = isset($data['_subject']) && is_string($data['_subject']) ? clean($data['_subject'], false) : '';
@@ -160,6 +195,7 @@ $subject = $subject !== null && $subject !== '' ? cut($subject, 120) : 'Заяв
 $lines = array();
 $replyTo = '';
 $filled = 0;
+$gibberish = false;
 foreach ($data as $key => $value) {
     if (!is_string($key) || $key === '' || $key[0] === '_') {
         continue;
@@ -183,11 +219,17 @@ foreach ($data as $key => $value) {
     }
     if (strtolower($key) === 'email' && filter_var($value, FILTER_VALIDATE_EMAIL)) {
         $replyTo = $value;
+    } elseif (is_gibberish($value)) {
+        $gibberish = true;
     }
     $lines[] = $key . ': ' . (strpos($value, "\n") !== false ? "\n" . $value : $value);
 }
 if ($filled === 0) {
     reply(false, 400);
+}
+// 3. Поля заполнены случайными буквами.
+if ($gibberish) {
+    drop_spam('gibberish');
 }
 
 // Пять принятых заявок за 10 минут с одного адреса и сто в час на весь сайт.

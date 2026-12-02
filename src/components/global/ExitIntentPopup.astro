@@ -70,6 +70,10 @@ import { url } from '../../utils/url';
         >
       </div>
       
+      <div class="hp-field" aria-hidden="true">
+        <label>Ваш сайт <input type="text" name="website" tabindex="-1" autocomplete="off"></label>
+      </div>
+
       <div class="consent-box">
         <label>
           <input type="checkbox" name="privacy" id="exit-privacy" required>
@@ -589,7 +593,10 @@ import { url } from '../../utils/url';
         _subject: 'Новая заявка с сайта — всплывающая форма',
         Имя: formData.get('name') || '—',
         Телефон: formData.get('phone') || '—',
-        Источник: 'Exit-intent попап (julialyapina.ru)'
+        Источник: 'Exit-intent попап (julialyapina.ru)',
+        // Для фильтра ботов в send.php: поле-ловушка и время с открытия страницы
+        _honey: formData.get('website') || '',
+        _t: Math.round(performance.now())
       };
 
       try {
@@ -609,7 +616,10 @@ import { url } from '../../utils/url';
         throw new Error('Заявка не принята сервисом отправки');
       }
 
-        try { window.siteTrack && window.siteTrack('booking_submit', { context: 'exit-popup' }); } catch (e) {}
+        // q — заявку отсеял фильтр ботов: цель не засчитываем
+        if (!data.q) {
+          try { window.siteTrack && window.siteTrack('booking_submit', { context: 'exit-popup' }); } catch (e) {}
+        }
 
         const form = document.getElementById('exit-form');
         const success = document.getElementById('exit-success');

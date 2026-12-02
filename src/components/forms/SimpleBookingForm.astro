@@ -109,6 +109,10 @@ const ALL_FIELDS = ['name', 'phone', 'childName', 'childAge', 'email', 'comment'
           })}
         </div>
 
+        <div class="hp-field" aria-hidden="true">
+          <label>Ваш сайт <input type="text" name="website" tabindex="-1" autocomplete="off"></label>
+        </div>
+
         <div class="consent-box">
           <label>
             <input type="checkbox" name="privacy" id="booking-privacy" required>
@@ -360,6 +364,9 @@ const ALL_FIELDS = ['name', 'phone', 'childName', 'childAge', 'email', 'comment'
       payload['Email'] = data.get('email') || '—';
       payload['Комментарий'] = data.get('comment') || '—';
       payload['Страница'] = location.pathname;
+      // Для фильтра ботов в send.php: поле-ловушка и время с открытия страницы
+      payload._honey = data.get('website') || '';
+      payload._t = Math.round(performance.now());
 
       errorBox.classList.add('hidden');
       errorBox.setAttribute('aria-hidden', 'true');
@@ -383,7 +390,10 @@ const ALL_FIELDS = ['name', 'phone', 'childName', 'childAge', 'email', 'comment'
         // Цель в аналитике: заявка ушла. Передаём только раздел, откуда она.
         // В своём try: сбой счётчика не должен превратить успешную заявку
         // в сообщение «не удалось отправить».
-        try { window.siteTrack && window.siteTrack('booking_submit', { context: currentKey }); } catch (e) {}
+        // q — заявку отсеял фильтр ботов: цель не засчитываем.
+        if (!body.q) {
+          try { window.siteTrack && window.siteTrack('booking_submit', { context: currentKey }); } catch (e) {}
+        }
 
         form.reset();
         form.classList.add('hidden');

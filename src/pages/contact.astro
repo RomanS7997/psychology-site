@@ -118,7 +118,7 @@ const detail: Record<string, string> = {
                   name="subject"
                   class="form-field"
                 >
-                  <option>Выберите тему</option>
+                  <option value="">Выберите тему</option>
                   <option>Запись на консультацию</option>
                   <option>Вопрос о программах</option>
                   <option>Вопрос о стоимости</option>
@@ -137,6 +137,10 @@ const detail: Record<string, string> = {
                   class="form-field"
                   placeholder="Расскажите о вашем запросе..."
                 ></textarea>
+              </div>
+
+              <div class="hp-field" aria-hidden="true">
+                <label>Ваш сайт <input type="text" name="website" tabindex="-1" autocomplete="off"></label>
               </div>
 
               <div class="consent-box">
@@ -406,6 +410,9 @@ const detail: Record<string, string> = {
           'Тема': fd.get('subject') || '—',
           'Сообщение': fd.get('message') || '—',
           'Источник': 'Страница контактов',
+          // Для фильтра ботов в send.php: поле-ловушка и время с открытия страницы
+          _honey: fd.get('website') || '',
+          _t: Math.round(performance.now()),
         }),
       });
 
@@ -415,7 +422,10 @@ const detail: Record<string, string> = {
         throw new Error('Заявка не принята');
       }
 
-      try { window.siteTrack && window.siteTrack('contact_submit'); } catch (e) {}
+      // q — заявку отсеял фильтр ботов: цель не засчитываем
+      if (!data.q) {
+        try { window.siteTrack && window.siteTrack('contact_submit'); } catch (e) {}
+      }
 
       form.reset();
       if (note) {

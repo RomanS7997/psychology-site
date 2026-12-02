@@ -323,6 +323,10 @@ import ScrollAnimations from '../../components/ScrollAnimations.astro';
                 >
               </div>
 
+              <div class="hp-field" aria-hidden="true">
+                <label>Ваш сайт <input type="text" id="user-website" tabindex="-1" autocomplete="off"></label>
+              </div>
+
               <div class="field">
                 <label class="field-label" for="user-email">Email (необязательно)</label>
                 <input
@@ -724,13 +728,19 @@ import ScrollAnimations from '../../components/ScrollAnimations.astro';
             'Комментарий': data.comment || '—',
             'Ответы': answers || '—',
             'Источник': 'Тест для взрослых',
+            // Для фильтра ботов в send.php: поле-ловушка и время с открытия страницы
+            _honey: document.getElementById('user-website')?.value || '',
+            _t: Math.round(performance.now()),
           }),
         });
         const body = await response.json().catch(() => null);
         if (!response.ok || !body || String(body.success) !== 'true') {
           throw new Error('Заявка не принята');
         }
-        try { window.siteTrack && window.siteTrack('test_submit', { test: 'general' }); } catch (e) {}
+        // q — заявку отсеял фильтр ботов: цель не засчитываем
+        if (!body.q) {
+          try { window.siteTrack && window.siteTrack('test_submit', { test: 'general' }); } catch (e) {}
+        }
       } catch (err) {
         const note = document.getElementById('test-send-note');
         if (note) {
